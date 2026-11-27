@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Стальной фронт</title>
+<style>
+:root{
+  --p:#1b2218dd; --fg:#e9efe0; --a:#9ccc3c;
+  --wot-bg:#1a1a17; --wot-panel:#2a2a24; --wot-panel-2:#3a3a30;
+  --wot-border:#5a5340; --wot-gold:#c9a227; --wot-gold-hi:#e8c14a;
+  --wot-red:#b83226; --wot-red-hi:#e04535;
+  --wot-text:#e8e2d0; --wot-text-dim:#a89e82;
+}
+html,body{height:100%;margin:0;background:#0e120d;color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block}
+.hud{position:fixed;background:var(--p);border-radius:10px;padding:6px 10px;font-size:13px}
+.bar{height:8px;background:#0006;border-radius:4px;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;width:0}
+
+/* ---------- HUD в бою (стиль WoT) ---------- */
+#top{top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);text-align:center;min-width:170px;
+  background:linear-gradient(#2e2e26,#1a1a14);border:1px solid var(--wot-border);box-shadow:inset 0 0 0 1px #0008}
+#top b{color:var(--wot-gold-hi)}
+#mini{position:fixed;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 6px);right:auto;left:6px;width:150px;height:150px;
+  border:2px solid var(--wot-gold);border-radius:4px;pointer-events:none;box-shadow:0 0 8px #000a}
+#feed{position:fixed;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 164px);left:6px;max-width:34vw;
+  font-size:13px;line-height:1.4;pointer-events:none;text-shadow:0 1px 3px #000}
+#feed div{background:#000a;border-left:2px solid var(--wot-gold);padding:2px 6px;margin-top:2px}
+#ret{position:fixed;left:50%;top:50%;border:2px solid #8f8;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#scope{display:none;position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 38%,#000 40%)}
+#msg{position:fixed;top:35%;width:100%;text-align:center;font-size:24px;font-weight:700;text-shadow:0 2px 6px #000;pointer-events:none;transition:opacity .6s;opacity:0}
+#bot{bottom:calc(env(safe-area-inset-bottom,0px) + 6px);left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:flex-end;padding:0;background:none}
+#bot>div:first-child{width:260px!important;background:linear-gradient(#2e2e26,#1a1a14cc);padding:5px 8px;border-radius:6px;border:1px solid var(--wot-border)}
+#sh span{display:inline-block;width:44px;height:48px;padding:3px;margin:0 2px;border:2px solid #556;background:#10160dcc;border-radius:4px;text-align:center;font-size:12px;vertical-align:bottom;box-sizing:border-box;cursor:pointer}
+#sh .on{border-color:var(--wot-gold-hi)}
+.tb{display:none;position:fixed;width:56px;height:56px;border-radius:50%;background:#9ccc3c44;border:2px solid var(--a);font-size:24px;color:#fff;padding:0}
+body.t .tb{display:block}
+#fire{right:14px;bottom:24px;width:84px;height:84px}#scb{right:110px;bottom:24px}#swb{right:14px;bottom:120px}#rpb{right:80px;bottom:120px}#lkb{right:146px;bottom:100px}
+#cross{position:fixed;left:50%;top:50%;width:90px;height:90px;transform:translate(-50%,-50%);pointer-events:none;
+  background:linear-gradient(#8f8,#8f8) 50% 0/2px 30% no-repeat,linear-gradient(#8f8,#8f8) 50% 100%/2px 30% no-repeat,
+  linear-gradient(#8f8,#8f8) 0 50%/30% 2px no-repeat,linear-gradient(#8f8,#8f8) 100% 50%/30% 2px no-repeat,
+  linear-gradient(#8f8,#8f8) 50% 50%/4px 4px no-repeat}
+#gm{position:fixed;width:14px;height:14px;border:2px solid #ffd54f;border-radius:2px;margin:-9px 0 0 -9px;pointer-events:none;left:50%;top:50%}
+#ti{position:fixed;left:50%;top:calc(50% + 64px);transform:translateX(-50%);font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+#rlt{position:fixed;left:calc(50% + 56px);top:calc(50% - 12px);font-size:20px;font-weight:700;color:#ffd54f;text-shadow:0 1px 3px #000;pointer-events:none}
+.tl{position:fixed;top:6px;font-size:12px;line-height:1.5;padding:4px 8px;max-width:22vw;background:linear-gradient(#2e2e26,#1a1a14cc);border:1px solid var(--wot-border);pointer-events:none;white-space:nowrap}
+#tl{left:6px}#tr{right:6px;text-align:right}
+.tl i{display:inline-block;height:4px;vertical-align:middle;margin:0 4px;border-radius:2px}
+
+/* ---------- Кнопки/ангар ---------- */
+button{background:#2d3a27;color:var(--fg);border:1px solid #666;border-radius:8px;padding:10px 18px;font-size:15px;font-family:inherit}
+
+/* ---------- Ангар WoT ---------- */
+#hangar{position:fixed;inset:0;display:none;grid-template-rows:56px 40px 1fr 118px 28px;
+  grid-template-columns:260px 1fr 300px;z-index:5;
+  background:linear-gradient(#0000 60%,#0d0d0aee);pointer-events:none}
+#hangar.show{display:grid}
+#hangar>*{pointer-events:auto}
+
+#hangar header{grid-column:1/4;display:flex;justify-content:space-between;align-items:center;
+  padding:0 14px;background:linear-gradient(#2e2e26,#1a1a14);border-bottom:1px solid var(--wot-border);
+  font-size:13px;color:var(--wot-text-dim)}
+#hangar header .res{display:flex;gap:16px;font-size:14px;color:var(--wot-text)}
+#hangar header .res b{color:var(--wot-gold-hi)}
+#hangar header .center{display:flex;flex-direction:column;align-items:center;gap:2px}
+#hangar header .tankName{font-size:15px;color:var(--wot-text);text-transform:uppercase;letter-spacing:1px}
+#hangar header .tankName small{font-size:10px;color:var(--wot-text-dim);margin-left:6px}
+#hangar header .right{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:11px}
+#hangar header .right button{font-size:11px;padding:4px 10px}
+
+.battleBtn{background:linear-gradient(#d94a35,#a5261b);border:1px solid #5a120c;color:#fff;font-weight:700;
+  font-size:20px;letter-spacing:1px;padding:8px 46px;text-shadow:0 1px 2px #000;
+  box-shadow:inset 0 1px 0 #ff8a70,0 2px 6px #000a;
+  clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%);cursor:pointer}
+.battleBtn:hover{background:linear-gradient(#e86048,#b82d1f)}
+.battleBtn:disabled{opacity:.4;cursor:default}
+
+#hangar nav{grid-column:1/4;display:flex;justify-content:center;gap:2px;background:#0006;border-bottom:1px solid var(--wot-border)}
+#hangar nav a{color:var(--wot-text-dim);padding:10px 18px;font-size:12px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;user-select:none}
+#hangar nav a.on{color:var(--wot-gold-hi);box-shadow:inset 0 -2px 0 var(--wot-gold)}
+
+#hangar main{grid-column:1/4;display:grid;grid-template-columns:260px 1fr 300px;overflow:hidden}
+#crew{padding:8px;display:flex;flex-direction:column;gap:6px;overflow-y:auto}
+.crewRow{display:flex;align-items:center;gap:8px;background:linear-gradient(#2a2a24,#1c1c16cc);border:1px solid #000;
+  box-shadow:inset 0 0 0 1px #4a4538;padding:4px;font-size:12px}
+.crewRow .pct{color:var(--wot-gold-hi);width:34px;text-align:right;font-weight:700}
+.portrait{width:38px;height:44px;background:#3a3a30 center/cover no-repeat;border:1px solid #6b6248;position:relative;flex:0 0 auto}
+.portrait::after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 40%,#0009)}
+.crewRow small{color:var(--wot-text-dim)}
+
+#preview{position:relative;pointer-events:none!important}
+#preview .hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);color:var(--wot-gold-hi);
+  font-size:12px;letter-spacing:1px;text-shadow:0 1px 3px #000}
+
+#stats{background:linear-gradient(#1a1a14cc,#0d0d0aee);border-left:1px solid var(--wot-border);padding:8px 12px;overflow-y:auto;font-size:12px}
+.stat{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #ffffff10}
+.stat span{color:var(--wot-text-dim)}
+.stat b{color:var(--wot-text);font-weight:600}
+.stat .minibar{width:90px;height:6px;background:#0008;border-radius:3px;overflow:hidden;margin-left:auto;margin-right:8px}
+.stat .minibar i{display:block;height:100%;background:linear-gradient(90deg,#8a6d12,var(--wot-gold-hi))}
+#stats h3{margin:6px 0;font-size:11px;letter-spacing:2px;color:var(--wot-gold);text-transform:uppercase;border-bottom:1px solid var(--wot-border);padding-bottom:3px}
+
+#hangar footer{grid-column:1/4;display:flex;align-items:center;gap:4px;padding:6px 40px;
+  background:linear-gradient(#1a1a14,#2e2e26);border-top:1px solid var(--wot-border);overflow-x:auto}
+#hangar footer .nav{background:#2a2a24;border:1px solid var(--wot-border);color:var(--wot-gold-hi);
+  width:26px;height:64px;font-size:18px;padding:0;flex:0 0 auto;cursor:pointer}
+.tankCard{width:108px;height:78px;position:relative;flex:0 0 auto;cursor:pointer;
+  background:linear-gradient(#2e2e26,#1c1c16);border:1px solid #000;
+  box-shadow:inset 0 0 0 1px #5a5340;color:var(--wot-text)}
+.tankCard.on{box-shadow:inset 0 0 0 2px var(--wot-gold),0 0 10px #c9a22766}
+.tankCard.locked{filter:grayscale(1) brightness(.55)}
+.tankCard .tier{position:absolute;top:2px;left:4px;font-size:11px;color:var(--wot-gold-hi)}
+.tankCard .thumb{position:absolute;inset:16px 6px 16px 6px;background:#0003;border:1px solid #ffffff10}
+.tankCard .cname{position:absolute;bottom:2px;left:0;right:0;text-align:center;font-size:10px;color:var(--wot-text-dim)}
+.tankCard .flag{position:absolute;top:2px;right:4px;font-size:11px;color:var(--wot-gold)}
+.tankCard .badge{position:absolute;bottom:16px;left:4px;font-size:9px;color:#8f8}
+
+#hangar bottom{grid-column:1/4}
+#hangar .serv{grid-column:1/4;display:flex;justify-content:space-between;align-items:center;
+  background:#0d0d0a;border-top:1px solid #333;padding:0 12px;font-size:11px;color:var(--wot-text-dim)}
+#hangar .serv div{display:flex;gap:14px}
+#hangar .serv a{cursor:pointer}
+#hangar .serv a:hover{color:var(--wot-gold-hi)}
+
+#res{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-size:18px;
+  background:rgba(10,14,8,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:10;text-align:center}
+#res h1{margin:4px 0;color:var(--wot-gold-hi);font-size:34px;letter-spacing:2px;text-shadow:0 2px 8px #000}
+#res .resBox{background:linear-gradient(#2e2e26,#1a1a14);border:1px solid var(--wot-border);padding:18px 40px;border-radius:4px;min-width:320px}
+#res .resBox b{color:var(--wot-gold-hi)}
+#res button{margin-top:10px}
+</style></head><body>
+
+<!-- HUD боя -->
+<div id="ui" style="display:none">
+  <div id="top" class="hud">⏱ <span id="tm"></span> · 🟢<b id="n0"></b> ⚔ 🔴<b id="n1"></b>
+    <div class="bar"><i id="cp"></i></div><small>Захват центра</small></div>
+  <canvas id="mini" width="150" height="150"></canvas>
+  <div id="feed"></div><div id="ret"></div><div id="scope"></div><div id="msg"></div>
+  <div id="bot" class="hud">
+    <div style="width:140px"><div class="bar" style="height:12px"><i id="hpf" style="background:#e53935"></i></div>
+      <small id="hpt"></small><div class="bar"><i id="rlf" style="background:#ffd54f"></i></div></div>
+    <div id="sh"><span onclick="P.sh=0"></span><span onclick="P.sh=1"></span><span onclick="P.sh=2"></span></div>
+  </div>
+  <button class="tb" id="fire">🔥</button><button class="tb" id="scb">🔭</button>
+  <button class="tb" id="swb">🔄</button><button class="tb" id="rpb">🛠</button><button class="tb" id="lkb">🎯</button>
+</div>
+
+<!-- Ангар WoT -->
+<div id="hangar">
+  <header>
+    <div class="res">⬤ <b id="credits">0</b> ◆ <b id="goldAmt">0</b></div>
+    <div class="center">
+      <div class="tankName"><span id="selName">Стюарт</span><small id="selClass">ЛЁГКИЙ ТАНК</small></div>
+      <button id="go" class="battleBtn">В БОЙ!</button>
+    </div>
+    <div class="right">
+      <div>Премиум аккаунт (дней: 13)</div>
+      <button>ПРОДЛИТЬ ПРЕМИУМ</button>
+    </div>
+  </header>
+  <nav>
+    <a class="on" data-tab="hangar">Ангар</a>
+    <a data-tab="sklad">Склад</a>
+    <a data-tab="magazin">Магазин</a>
+    <a data-tab="stats">Статистика</a>
+    <a data-tab="issl">Исследования</a>
+    <a data-tab="kazarma">Казарма</a>
+  </nav>
+  <main>
+    <aside id="crew"></aside>
+    <section id="preview"><div class="hint">↻ Техника в ангаре</div></section>
+    <aside id="stats"></aside>
+  </main>
+  <footer>
+    <button class="nav" id="carPrev">‹</button>
+    <div id="carousel" style="display:flex;gap:4px;flex:1;overflow-x:hidden"></div>
+    <button class="nav" id="carNext">›</button>
+  </footer>
+  <div class="serv">
+    <div><a>Каналы</a><a>Контакты</a><a>Общий</a><a>Роты</a><a>[P_G]</a></div>
+    <div><a>💬</a><a>⚙</a></div>
+  </div>
+</div>
+
+<!-- Экран результатов -->
+<div id="res"><div id="rt"></div><button onclick="garage()">В ангар</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* =========================================================
+   БАЗА
+   ========================================================= */
+const $=id=>document.getElementById(id),R=(a,b)=>a+Math.random()*(b-a),TAU=Math.PI*2,GR=7;
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v)),wr=a=>{while(a>Math.PI)a-=TAU;while(a<-Math.PI)a+=TAU;return a};
+const touch=matchMedia('(pointer:coarse)').matches;if(touch)document.body.classList.add('t');
+
+/* Three.js */
+const rd=new THREE.WebGLRenderer({antialias:true});rd.setPixelRatio(Math.min(devicePixelRatio,2));rd.shadowMap.enabled=true;document.body.prepend(rd.domElement);
+const cv=rd.domElement,sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,1,.3,400);cam.rotation.order='YXZ';
+function rs(){rd.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',rs);rs();
+sc.background=new THREE.Color(0x9ec9e8);sc.fog=new THREE.Fog(0x9ec9e8,90,280);
+const sun=new THREE.DirectionalLight(0xfff2d8,.9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-45,right:45,top:45,bottom:-45,near:1,far:140});
+sc.add(new THREE.HemisphereLight(0xffffff,0x556644,.75),sun,sun.target);
+
+/* земля/текстура */
+const gc=document.createElement('canvas');gc.width=gc.height=128;
+{const x=gc.getContext('2d');for(let i=0;i<128;i+=4)for(let j=0;j<128;j+=4){const v=R(-14,14);x.fillStyle='rgb('+(96+v|0)+','+(140+v|0)+','+(70+v|0)+')';x.fillRect(i,j,4,4)}}
+const gt=new THREE.CanvasTexture(gc);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(40,40);gt.magFilter=THREE.NearestFilter;
+const gm=new THREE.Mesh(new THREE.PlaneGeometry(260,260),new THREE.MeshLambertMaterial({map:gt}));gm.rotation.x=-Math.PI/2;gm.receiveShadow=true;sc.add(gm);
+const ring=new THREE.Mesh(new THREE.RingGeometry(13.5,14.2,48),new THREE.MeshBasicMaterial({color:0xffee58,side:THREE.DoubleSide}));
+ring.rotation.x=-Math.PI/2;ring.position.y=.08;sc.add(ring);
+
+const mats={},M=c=>mats[c]||(mats[c]=new THREE.MeshLambertMaterial({color:c}));
+function bx(w,h,d,c,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x||0,y||0,z||0);m.castShadow=true;return m}
+
+/* танки */
+const TK=[
+{n:'М3 «Стюарт»',sn:'Стюарт',cls:'ЛЁГКИЙ ТАНК',nation:'usa',tier:'IV',hp:300,sp:20,rt:2.5,ts:1.9,ar:[38,28,25],dm:50,pn:80,rl:1.9,sz:.85,am:[50,12,25],pr:0,rg:60,hl:4,hw:2.3,tw:1.5,tl:1.7,bl:2.6,sl:.35,col:0x5a6035},
+{n:'Т-34-85',sn:'Т-34-85',cls:'СРЕДНИЙ ТАНК',nation:'ussr',tier:'VI',hp:550,sp:15,rt:1.9,ts:1.3,ar:[75,52,45],dm:110,pn:130,rl:3.4,sz:1,am:[30,8,16],pr:600,rg:50,hl:4.6,hw:2.7,tw:2.2,tl:2.5,bl:3.8,sl:.55,col:0x4b5d2e},
+{n:'М4 «Шерман»',sn:'Шерман',cls:'СРЕДНИЙ ТАНК',nation:'usa',tier:'V',hp:520,sp:14,rt:1.8,ts:1.4,ar:[65,45,38],dm:95,pn:115,rl:3,sz:1,am:[32,8,18],pr:700,rg:50,hl:4.6,hw:2.6,tw:2,tl:2.3,bl:3.2,sl:.5,col:0x6a6b3a},
+{n:'Pz.VI «Тигр»',sn:'Тигр',cls:'ТЯЖЁЛЫЙ ТАНК',nation:'ger',tier:'VII',hp:850,sp:10,rt:1.2,ts:1,ar:[110,80,80],dm:160,pn:175,rl:5,sz:1.1,am:[24,6,12],pr:1800,rg:55,hl:4.8,hw:3,tw:2.4,tl:2.6,bl:4.8,sl:.05,col:0x6f7072,mb:1},
+{n:'ИС-2',sn:'ИС-2',cls:'ТЯЖЁЛЫЙ ТАНК',nation:'ussr',tier:'VII',hp:1000,sp:8.5,rt:1.1,ts:.9,ar:[120,100,60],dm:220,pn:170,rl:7,sz:1.15,am:[18,5,12],pr:2400,rg:40,hl:4.9,hw:2.9,tw:2.2,tl:2.4,bl:4.8,sl:.6,col:0x44552a,mb:1}
+];
+const SH=[{n:'ББ',pn:1,dm:1,v:150,sp:0,c:0xffe08a},{n:'ПК',pn:1.4,dm:.85,v:200,sp:0,c:0x99ffff},{n:'ОФ',pn:.35,dm:1.2,v:95,sp:5,c:0xff8844}];
+const CREW=[
+{n:'Лейтенант Заикин',r:'Командир',img:'#7a6b4a'},
+{n:'Мл. лейтенант Елецкий',r:'Наводчик',img:'#6a5b3a'},
+{n:'Мл. лейтенант Ишутин',r:'Механик-водитель',img:'#5a4b2a'},
+{n:'Старшина Янчук',r:'Заряжающий',img:'#7a6b4a'},
+{n:'Мл. сержант Кавалеров',r:'Радист',img:'#6a5b3a'}
+];
+const FLAG={usa:'🇺🇸',ussr:'☭',ger:'🇩🇪'};
+
+/* сохранение */
+let SV={cr:0,own:[1,0,0,0,0],sel:0,b:0,w:0,bd:0,crew:[99,99,98,99,99]};
+try{SV=Object.assign(SV,JSON.parse(localStorage.getItem('stf')||'{}'))}catch(e){}
+const sv=()=>{try{localStorage.setItem('stf',JSON.stringify(SV))}catch(e){}};
+
+/* состояние */
+let mode='menu',T=[],P=null,PR=[],FX=[],OB=[],B={},AY=0,AP=0,SC=0,FR=0,LK=null,J=null,shk=0,K={};
+let carOffset=0;
+
+/* =========================================================
+   ЭФФЕКТЫ / ТАНКИ В 3D
+   ========================================================= */
+function msg(t,c){const m=$('msg');m.textContent=t;m.style.color=c;m.style.opacity=1;clearTimeout(msg.h);msg.h=setTimeout(()=>m.style.opacity=0,900)}
+function feed(t,c){const f=$('feed'),d=document.createElement('div');d.textContent=t;d.style.color=c;f.appendChild(d);if(f.children.length>5)f.firstChild.remove();setTimeout(()=>d.remove(),5000)}
+function mkHb(){const c=document.createElement('canvas');c.width=128;c.height=26;
+ const t=new THREE.CanvasTexture(c),sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,fog:false,depthTest:false}));
+ sp.scale.set(4,.8,1);sp.position.y=4;sp.renderOrder=5;return{c:c.getContext('2d'),t,sp}}
+function drawHb(t){const x=t.hb.c;x.clearRect(0,0,128,26);x.fillStyle='#000a';x.fillRect(0,0,128,26);
+ x.fillStyle=t.team?'#ff8a80':'#b9f6ca';x.font='bold 12px sans-serif';x.textAlign='center';x.fillText(t.d.sn,64,11);
+ x.fillStyle='#222';x.fillRect(4,15,120,8);x.fillStyle=t.team?'#e53935':'#43a047';x.fillRect(4,15,120*Math.max(0,t.hp)/t.mx,8);t.hb.t.needsUpdate=true}
+
+function mkTank(ty,team,x,z,pl){
+ const d=TK[ty],s=d.sz,g=new THREE.Group(),tu=new THREE.Group(),gun=new THREE.Group(),col=d.col;
+ const hl=d.hl,hw=d.hw;
+ g.add(bx(hw*s,.9*s,hl*s,col,0,.85*s,0),
+       bx(.7*s,.75*s,(hl+.3)*s,0x2b2b2b,-(hw/2+.15)*s,.5*s,0),
+       bx(.7*s,.75*s,(hl+.3)*s,0x2b2b2b,(hw/2+.15)*s,.5*s,0));
+ const gl=bx(hw*s,.12*s,1.3*s,col,0,1.2*s,(hl/2-.25)*s);gl.rotation.x=d.sl;g.add(gl);
+ tu.position.y=1.3*s;
+ tu.add(bx(d.tw*s,.8*s,d.tl*s,col,0,.4*s,-.2*s));
+ tu.add(bx(.5*s,.12*s,.5*s,team?0xe53935:0x43a047,0,.86*s,.2*s));
+ gun.position.set(0,.45*s,d.tl*.4*s);
+ gun.add(bx(.26*s,.26*s,d.bl*s,0x2a2a2a,0,0,d.bl/2*s));
+ if(d.mb)gun.add(bx(.45*s,.45*s,.5*s,0x2a2a2a,0,0,(d.bl-.3)*s));
+ tu.add(gun);g.add(tu);
+ const hb=mkHb();hb.sp.visible=!pl;g.add(hb.sp);sc.add(g);
+ const t={ty,team,pl,d,g,tu,gun,hb,x,z,h:team?Math.PI:0,tY:team?Math.PI:0,gp:0,v:0,hp:d.hp,mx:d.hp,rel:2,
+  am:d.am.slice(),sh:0,tr:0,fire:0,rp:2,dead:0,seen:0,rev:0,r:2.3*s,tw:0,st:0,bl:0,spread:.01,dmgD:0,kills:0,
+  ai:{ti:0,tg:null,av:1,stk:0,rv:0,wp:{x:R(-25,25),z:R(-25,25)}}};
+ drawHb(t);return t}
+
+function killOb(o){o.dead=1;sc.remove(o.m)}
+function mkOb(tp,x,z){let m,r,h;
+ if(tp==='b'){const w=R(5,8);h=R(4,7);m=bx(w,h,w,0x8d8f86,0,h/2,0);r=w*.6}
+ else if(tp==='r'){r=R(1.6,2.6);h=r*1.3;m=new THREE.Mesh(new THREE.DodecahedronGeometry(r),M(0x777b7e));m.position.y=r*.6;m.castShadow=true}
+ else if(tp==='t'){m=new THREE.Group();m.add(bx(.5,2.5,.5,0x6b4a2a,0,1.25,0));
+   const c=new THREE.Mesh(new THREE.ConeGeometry(1.6,4.5,7),M(0x2f6a2f));c.position.y=4;c.castShadow=true;m.add(c);r=.8;h=6}
+ else{m=new THREE.Mesh(new THREE.SphereGeometry(2.6,8,6),M(0x3b7a2e));m.position.y=1.2;m.scale.y=.6;r=3;h=2}
+ m.position.x=x;m.position.z=z;m.rotation.y=R(0,6);sc.add(m);OB.push({tp,x,z,r,h,m,dead:0})}
+
+function newBattle(){
+ OB.forEach(o=>sc.remove(o.m));OB=[];
+ T.forEach(t=>sc.remove(t.g));T=[];
+ PR.forEach(p=>sc.remove(p.m));PR=[];
+ FX.forEach(f=>sc.remove(f.m));FX=[];
+ const sp=(n,f)=>{for(let i=0;i<n;i++){let x,z,k=0;do{x=R(-100,100);z=R(-84,84);k++}while(k<30&&Math.hypot(x,z)<9);mkOb(f,x,z)}};
+ sp(12,'b');sp(18,'r');sp(80,'t');sp(26,'u');
+ P=mkTank(SV.sel,0,0,-95,1);T.push(P);
+ for(const x of[-20,20,-40,40])T.push(mkTank(Math.floor(R(0,5)),0,x,-95));
+ for(const x of[-40,-20,0,20,40])T.push(mkTank(Math.floor(R(0,5)),1,x,95));
+ B={time:420,cap:0,end:0,pd:0};AY=0;AP=0;LK=null;SC=0;$('feed').innerHTML='';
+}
+
+/* =========================================================
+   ФИЗИКА / СТРЕЛЬБА
+   ========================================================= */
+function los(ax,az,bx,bz){for(const o of OB){if(o.dead||(o.tp!=='b'&&o.tp!=='r'))continue;
+ const dx=bx-ax,dz=bz-az,u=cl(((o.x-ax)*dx+(o.z-az)*dz)/(dx*dx+dz*dz||1),0,1),
+ px=ax+dx*u-o.x,pz=az+dz*u-o.z;if(px*px+pz*pz<o.r*o.r*.8)return false}return true}
+function canSee(a,b){const d=Math.hypot(a.x-b.x,a.z-b.z);let vr=130;
+ if(!(b.rev>0))for(const o of OB)if(o.tp==='u'&&Math.hypot(o.x-b.x,o.z-b.z)<o.r){vr=Math.abs(b.v)<1?25:50;break}
+ return d<vr&&los(a.x,a.z,b.x,b.z)}
+function solve(t,g,sh){const s=t.d.sz,d0=Math.hypot(g.x-t.x,g.z-t.z),T1=d0/sh.v,
+ dx=g.x+Math.sin(g.h)*g.v*T1-t.x,dz=g.z+Math.cos(g.h)*g.v*T1-t.z,dh=Math.hypot(dx,dz),T2=dh/sh.v;
+ return{y:Math.atan2(dx,dz),p:Math.atan2(1.3*g.d.sz-2.2*s+.5*GR*T2*T2,dh)}}
+
+function boom(x,y,z,r,c){const m=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),
+ new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.8}));
+ m.position.set(x,y,z);sc.add(m);FX.push({m,t:0,r})}
+function fxs(dt){for(let i=FX.length-1;i>=0;i--){const f=FX[i];f.t+=dt*3;f.m.scale.setScalar(.3+f.r*f.t);
+ f.m.material.opacity=.8*(1-f.t);if(f.t>=1){sc.remove(f.m);FX.splice(i,1)}}}
+
+function dmg(t,v,own,q){if(t.dead)return;if(!q)v=Math.round(v);t.hp-=v;drawHb(t);
+ if(own)own.dmgD+=v;
+ if(t.pl&&!q){shk=.8;feed('−'+v+' HP','#f66')}
+ if(t.hp<=0){t.dead=1;t.hp=0;
+  t.g.traverse(o=>{if(o.isMesh)o.material=M(0x222222)});t.hb.sp.visible=false;
+  boom(t.x,2,t.z,4,0xff7722);
+  if(own){own.kills++;const nm=x=>(x.team?'🔴 ':'🟢 ')+TK[x.ty].sn;
+   feed(nm(own)+' → '+nm(t)+' ✕',own.pl?'#9f9':'#ddd')}}}
+
+function explode(p,skip){const sh=SH[p.sh];boom(p.x,p.y,p.z,sh.sp,sh.c);
+ for(const t of T)if(t!==skip&&!t.dead&&t.team!==p.own.team){
+  const d=Math.hypot(p.x-t.x,p.z-t.z);if(d<sh.sp+t.r)dmg(t,p.own.d.dm*sh.dm*.4*(1-d/(sh.sp+t.r)),p.own)}
+ for(const o of OB)if(o.tp==='t'&&!o.dead&&Math.hypot(p.x-o.x,p.z-o.z)<sh.sp)killOb(o)}
+
+function hit(t,p){const sh=SH[p.sh],o=p.own,vl=Math.hypot(p.vx,p.vz)||1,
+ dt=(p.vx*Math.sin(t.h)+p.vz*Math.cos(t.h))/vl,a=Math.acos(cl(Math.abs(dt),0,1));
+ if(t.dead){boom(p.x,p.y,p.z,1,sh.c);if(sh.sp)explode(p);return}
+ const fr=a<.785,arm=fr?(dt<0?t.d.ar[0]:t.d.ar[2]):t.d.ar[1],nA=fr?a:1.571-a;
+ boom(p.x,p.y,p.z,1,sh.c);
+ if(!sh.sp&&nA>1.2&&Math.random()<.85){if(o.pl)msg('Рикошет!','#fd3');return}
+ const ok=o.d.pn*sh.pn*R(.85,1.15)>=arm/Math.max(.2,Math.cos(nA));
+ let v=o.d.dm*sh.dm*R(.8,1.2);
+ if(sh.sp){explode(p,t);if(!ok)v*=.25}
+ else if(!ok){if(o.pl)msg('Не пробил','#fa5');if(t.pl)feed('Не пробили!','#9cf');return}
+ if(ok){if(Math.random()<.25&&!t.tr){t.tr=1;if(t.pl)feed('Гусеница повреждена!','#fc6')}
+  if(Math.random()<.12&&!t.fire){t.fire=8;t.fo=o;if(t.pl)feed('ПОЖАР!','#f84')}}
+ if(o.pl)msg((ok?'Пробитие −':'Урон −')+Math.round(v),'#8f8');
+ dmg(t,v,o)}
+
+function fire(t){if(t.dead||t.rel>0)return;
+ if(t.am[t.sh]<=0){if(t.pl)msg('Нет снарядов','#f66');return}
+ const sh=SH[t.sh],s=t.d.sz;t.am[t.sh]--;t.rel=t.d.rl;
+ const e=()=>(Math.random()+Math.random()-1)*t.spread,y=t.tY+e(),p=t.gp+e(),cp=Math.cos(p),
+ m=new THREE.Mesh(new THREE.SphereGeometry(.2,6,4),new THREE.MeshBasicMaterial({color:sh.c}));sc.add(m);
+ const ml=(t.d.tl*.4+t.d.bl)*s,mx=t.x+Math.sin(t.tY)*ml,mz=t.z+Math.cos(t.tY)*ml;
+ PR.push({x:mx,y:2.2*s+Math.sin(t.gp)*3,z:mz,
+  vx:Math.sin(y)*cp*sh.v,vy:Math.sin(p)*sh.v,vz:Math.cos(y)*cp*sh.v,
+  sh:t.sh,own:t,m,life:4});
+ t.bl=.03;t.rev=3;boom(mx,2.2*s,mz,1.2,0xffcc66);if(t.pl)shk=1}
+
+function projs(dt){for(let i=PR.length-1;i>=0;i--){const p=PR[i],sh=SH[p.sh],
+ n=Math.ceil(sh.v*dt/1.2),sd=dt/n;let gone=0;
+ for(let k=0;k<n&&!gone;k++){
+  p.x+=p.vx*sd;p.y+=p.vy*sd;p.z+=p.vz*sd;p.vy-=GR*sd;p.life-=sd;
+  if(p.y<=0){if(sh.sp)explode(p);else boom(p.x,.2,p.z,1.2,sh.c);gone=1;break}
+  for(const o of OB){if(o.dead||o.tp==='u')continue;
+   if(Math.hypot(p.x-o.x,p.z-o.z)<o.r&&p.y<o.h){if(o.tp==='t'){killOb(o);continue}
+    if(sh.sp)explode(p);else boom(p.x,p.y,p.z,1,sh.c);gone=1;break}}
+  if(gone)break;
+  for(const t of T){if(t.team===p.own.team)continue;
+   if(Math.hypot(p.x-t.x,p.z-t.z)<t.r&&p.y<3.4*t.d.sz){hit(t,p);gone=1;break}}}
+ if(gone||p.life<=0||Math.abs(p.x)>140||Math.abs(p.z)>140){sc.remove(p.m);PR.splice(i,1)}
+ else p.m.position.set(p.x,p.y,p.z)}}
+
+/* =========================================================
+   ДВИЖЕНИЕ / ИИ
+   ========================================================= */
+function drive(t,dt,th,st){const d=t.d,k=t.tr?.45:1,ms=d.sp*k*(th<0?.5:1);
+ t.v+=(th*ms-t.v)*Math.min(1,dt*(th?1.5:2.5));t.st=st;
+ t.h-=st*d.rt*(t.tr?.55:1)*dt*(t.v<-.3?-1:1);
+ let nx=t.x+Math.sin(t.h)*t.v*dt,nz=t.z+Math.cos(t.h)*t.v*dt;
+ for(const o of OB){if(o.dead||o.tp==='u')continue;const dx=nx-o.x,dz=nz-o.z,dd=Math.hypot(dx,dz),m=o.r+t.r*.8;
+  if(dd<m){if(o.tp==='t'&&Math.abs(t.v)>3){killOb(o);t.v*=.85}else{const q=(m-dd)/(dd||1);nx+=dx*q;nz+=dz*q;t.v*=.92}}}
+ for(const o of T){if(o===t)continue;const dx=nx-o.x,dz=nz-o.z,dd=Math.hypot(dx,dz),m=o.r+t.r;
+  if(dd<m){const q=(m-dd)/(dd||1);nx+=dx*q;nz+=dz*q;
+   if(Math.abs(t.v)>5&&!o.dead&&o.team!==t.team)dmg(o,Math.abs(t.v)*5*d.sz*d.sz,t);t.v*=.4}}
+ t.x=cl(nx,-105,105);t.z=cl(nz,-105,105)}
+
+function rotTo(t,y,p,dt){const ts=t.d.ts*(t.tr?.7:1),df=wr(y-t.tY),
+ s=Math.min(Math.abs(df),ts*dt)*Math.sign(df);t.tY+=s;t.tw=Math.abs(s)/(dt||1);
+ const dp=p-t.gp;t.gp+=Math.min(Math.abs(dp),1.2*dt)*Math.sign(dp)}
+
+function tick(t,dt){t.rel-=dt;t.rev-=dt;t.seen-=dt;t.bl=Math.max(0,t.bl-dt*.02);
+ if(t.fire>0&&!t.dead){t.fire-=dt;dmg(t,7*dt,t.fo,1)}
+ t.spread=.006+.012*Math.min(1,Math.abs(t.v)/t.d.sp)+.012*Math.min(1,t.tw)+.01*Math.abs(t.st)+t.bl;
+ t.g.position.set(t.x,0,t.z);t.g.rotation.y=t.h;t.tu.rotation.y=t.tY-t.h;t.gun.rotation.x=-t.gp;
+ t.g.visible=t.team===0||t.seen>0||t.dead>0}
+
+function ai(t,dt){const A=t.ai;A.ti-=dt;
+ if(A.ti<=0){A.ti=.35+Math.random()*.3;let b=null,bd=1e9;
+  for(const o of T)if(o.team!==t.team&&!o.dead&&canSee(t,o)){const d=Math.hypot(o.x-t.x,o.z-t.z);if(d<bd){bd=d;b=o}}A.tg=b}
+ const g=A.tg&&!A.tg.dead?A.tg:null;let th=1,ty=t.h,tp=0,hd;
+ if(g){t.sh=g.d.ar[0]>100&&t.am[1]>0?1:t.am[0]>0?0:2;
+  const a=solve(t,g,SH[t.sh]),d=Math.hypot(g.x-t.x,g.z-t.z),pr=t.d.rg;ty=a.y;tp=a.p;
+  hd=a.y+(d<pr*.7?Math.PI:d<pr?1.2*A.av:0);th=d<pr&&d>pr*.7?.3:1;
+  if(Math.abs(wr(ty-t.tY))<.04&&t.rel<=0&&Math.random()<dt*3)fire(t)}
+ else{const w=A.wp;if(Math.hypot(w.x-t.x,w.z-t.z)<8)A.wp={x:R(-25,25),z:R(-25,25)};
+  hd=Math.atan2(w.x-t.x,w.z-t.z)}
+ const df=wr(hd-t.h);let st=-cl(df*2,-1,1);if(Math.abs(df)>1.3)th=.1;
+ const ax=t.x+Math.sin(t.h)*7,az=t.z+Math.cos(t.h)*7;
+ for(const o of OB)if(!o.dead&&o.tp!=='u'&&o.tp!=='t'&&Math.hypot(ax-o.x,az-o.z)<o.r+2.5){st=A.av;th=.5;break}
+ if(Math.abs(t.v)<.6&&th>.4){A.stk+=dt;if(A.stk>1.2){A.rv=1.2;A.stk=0;A.av=-A.av}}else A.stk=0;
+ if(A.rv>0){A.rv-=dt;th=-1;st=-A.av}
+ drive(t,dt,th,st);rotTo(t,ty,tp,dt)}
+
+/* =========================================================
+   УПРАВЛЕНИЕ ИГРОКА
+   ========================================================= */
+function rep(){if(P.rp>0&&(P.tr||P.fire>0)){P.rp--;P.tr=0;P.fire=0;msg('Ремонт','#9f9')}}
+function lock(){if(LK){LK=null;return}let b=null,bs=.7;
+ for(const t of T)if(t.team&&!t.dead&&t.seen>0){
+  const a=Math.abs(wr(Math.atan2(t.x-P.x,t.z-P.z)-AY));if(a<bs){bs=a;b=t}}
+ LK=b;if(b)msg('Цель захвачена','#9cf')}
+
+function plr(dt){const t=P;let th=(K.w?1:0)-(K.s?1:0),st=(K.d?1:0)-(K.a?1:0);
+ if(J){th=-J.dy;st=J.dx}
+ if(LK&&!LK.dead&&LK.seen>0){const a=solve(t,LK,SH[t.sh]);AY=a.y;AP=a.p}else LK=null;
+ drive(t,dt,th,st);rotTo(t,AY,cl(AP,-.12,.3),dt);if(FR)fire(t)}
+
+/* =========================================================
+   ШАГ БОЯ
+   ========================================================= */
+function step(dt){B.time-=dt;if(!P.dead)plr(dt);
+ for(const t of T){if(t.dead){t.v=0;t.tw=0}else if(t!==P)ai(t,dt);tick(t,dt)}
+ projs(dt);fxs(dt);
+ for(const e of T)if(e.team&&!e.dead)for(const a of T)if(!a.team&&!a.dead&&canSee(a,e)){e.seen=.7;break}
+ let c0=0,c1=0;
+ for(const t of T)if(!t.dead&&Math.hypot(t.x,t.z)<14)t.team?c1++:c0++;
+ if(c0&&!c1)B.cap+=Math.min(c0,3)*3*dt;
+ else if(c1&&!c0)B.cap-=Math.min(c1,3)*3*dt;
+ else B.cap-=Math.sign(B.cap)*2*dt;
+ B.cap=cl(B.cap,-100,100);
+ ring.material.color.setHex(B.cap>5?0x4fc3f7:B.cap<-5?0xff7043:0xffee58);
+ const n=[0,0],hp=[0,0];
+ for(const t of T)if(!t.dead){n[t.team]++;hp[t.team]+=t.hp}
+ if(P.dead){B.pd+=dt;if(B.pd>2.5)endB(n[1]?-1:1)}
+ if(!n[1])endB(1);else if(!n[0])endB(-1);
+ else if(B.cap>=100)endB(1);else if(B.cap<=-100)endB(-1);
+ else if(B.time<=0)endB(hp[0]>hp[1]?1:hp[0]<hp[1]?-1:0);
+ camUp();hud(n)}
+
+function camUp(){const t=P,s=t.d.sz,sx=Math.sin(AY),cx=Math.cos(AY),cp=Math.cos(AP),sp=Math.sin(AP);
+ cam.fov+=((SC?22:60)-cam.fov)*.2;cam.updateProjectionMatrix();t.g.visible=!SC;
+ if(SC)cam.position.set(t.x+sx*1.8,2.8*s,t.z+cx*1.8);
+ else{const D=11*s+3;cam.position.set(t.x-sx*cp*D,Math.max(1.2,3.5*s+1-sp*D*.9),t.z-cx*cp*D)}
+ cam.position.x+=R(-1,1)*shk*.15;cam.position.y+=R(-1,1)*shk*.15;shk*=.9;
+ cam.rotation.set(AP,AY+Math.PI,0);
+ sun.position.set(t.x+40,60,t.z+25);sun.target.position.set(t.x,0,t.z)}
+
+/* =========================================================
+   HUD БОЯ
+   ========================================================= */
+function hud(n){const t=P;
+ $('hpf').style.width=100*t.hp/t.mx+'%';
+ $('hpf').style.background=t.hp<t.mx*.3?'#e53935':'#7cb342';
+ $('hpt').textContent=Math.ceil(t.hp)+' HP · 🛠'+t.rp+(t.tr?' ⚠гусеница':'')+(t.fire>0?' 🔥':'');
+ $('rlf').style.width=100*(1-Math.max(0,t.rel)/t.d.rl)+'%';
+ [...$('sh').children].forEach((e,i)=>{e.innerHTML='<small>'+(i+1)+'</small> '+SH[i].n+'<br><b>'+t.am[i]+'</b>';e.className=i===t.sh?'on':''});
+ $('n0').textContent=n[0];$('n1').textContent=n[1];
+ $('tm').textContent=Math.floor(B.time/60)+':'+('0'+Math.floor(B.time%60)).slice(-2);
+ $('cp').style.width=Math.abs(B.cap)+'%';
+ $('cp').style.background=B.cap>=0?'#4fc3f7':'#ff7043';
+ const r=$('ret'),px=Math.max(18,2*Math.tan(t.spread)/Math.tan(cam.fov*Math.PI/360)*innerHeight/2);
+ r.style.width=r.style.height=px+'px';
+ r.style.borderColor=LK?'#6cf':t.rel>0?'#f55':'#8f8';
+ $('scope').style.display=SC?'block':'none';
+ const c=$('mini').getContext('2d'),W=150,k=W/220,X=x=>W/2-x*k,Z=z=>W/2-z*k;
+ c.clearRect(0,0,W,W);c.fillStyle='#1b2418cc';c.fillRect(0,0,W,W);
+ c.strokeStyle='#ffffff22';for(let i=1;i<10;i++){c.beginPath();c.moveTo(i*W/10,0);c.lineTo(i*W/10,W);c.moveTo(0,i*W/10);c.lineTo(W,i*W/10);c.stroke()}
+ c.strokeStyle='#ee6';c.beginPath();c.arc(X(0),Z(0),14*k,0,TAU);c.stroke();
+ for(const o of T){if(o.team&&!(o.seen>0)&&!o.dead)continue;
+  c.fillStyle=o.dead?'#555':o.pl?'#fff':o.team?'#f55':'#5cf';
+  c.beginPath();c.arc(X(o.x),Z(o.z),o.pl?3.5:2.5,0,TAU);c.fill()}
+ c.strokeStyle='#fff';c.beginPath();c.moveTo(X(t.x),Z(t.z));
+ c.lineTo(X(t.x+Math.sin(AY)*35),Z(t.z+Math.cos(AY)*35));c.stroke();
+ hud2(t)}
+
+function hud2(t){cam.updateMatrixWorld();
+ const gv=new THREE.Vector3(t.x+Math.sin(t.tY)*Math.cos(t.gp)*100,2+Math.sin(t.gp)*100,t.z+Math.cos(t.tY)*Math.cos(t.gp)*100).project(cam),
+ gm=$('gm');gm.style.left=(gv.x*.5+.5)*innerWidth+'px';gm.style.top=(.5-gv.y*.5)*innerHeight+'px';
+ gm.style.display=gv.z<1?'block':'none';
+ let tg=null,td=0;
+ for(const o of T)if(o.team&&!o.dead&&o.seen>0){const dx=o.x-t.x,dz=o.z-t.z,d=Math.hypot(dx,dz);
+  if(Math.abs(wr(Math.atan2(dx,dz)-AY))<2.4/d&&(!tg||d<td)){tg=o;td=d}}
+ $('ti').textContent=tg?tg.d.sn+' · '+Math.ceil(tg.hp)+'/'+tg.mx+' · '+Math.round(td)+' м':'';
+ $('ret').style.borderColor=LK?'#6cf':tg?'#f55':t.rel>0?'#fc6':'#8f8';
+ $('rlt').textContent=t.rel>0?t.rel.toFixed(1):'';
+ lists()}
+
+function lists(){
+ let a='',e='';
+ for(const o of T){const row='<div style="opacity:'+(o.dead?.4:1)+'"><i style="width:40px;background:'+(o.team?'#e53935':'#7cb342')+'"></i>'+o.d.sn+(o.pl?' ★':'')+(o.dead?' ✕':'')+'</div>';
+  if(o.team)e+=row;else a+=row}
+ const s=T.map(o=>Math.ceil(o.hp)).join();
+ if(s!==lists.s){lists.s=s;$('tl').innerHTML=a;$('tr').innerHTML=e}}
+
+/* =========================================================
+   РЕЗУЛЬТАТ / АНГАР
+   ========================================================= */
+function endB(r){if(B.end)return;B.end=1;mode='result';
+ const d=Math.round(P.dmgD),cr=Math.round(d*.9+P.kills*120+(r>0?500:r?80:150));
+ SV.cr+=cr;SV.b++;if(r>0)SV.w++;SV.bd=Math.max(SV.bd,d);sv();
+ $('rt').innerHTML='<div class="resBox"><h1>'+(r>0?'🏆 ПОБЕДА!':r<0?'💀 ПОРАЖЕНИЕ':'🤝 НИЧЬЯ')+'</h1>'
+  +'Нанесено урона: <b>'+d+'</b><br>Уничтожено: <b>'+P.kills+'</b><br>Награда: <b>+'+cr+'</b> кр.</div>';
+ $('res').style.display='flex';$('ui').style.display='none';
+ if(document.exitPointerLock)document.exitPointerLock()}
+
+/* ---------- ангар ---------- */
+function showTab(name){
+ document.querySelectorAll('#hangar nav a').forEach(a=>a.classList.toggle('on',a.dataset.tab===name));
+ if(name==='stats'){
+  $('stats').innerHTML='<h3>Статистика</h3>'
+   +'<div class="stat"><span>Боёв</span><b>'+SV.b+'</b></div>'
+   +'<div class="stat"><span>Побед</span><b>'+SV.w+'</b></div>'
+   +'<div class="stat"><span>% побед</span><b>'+(SV.b?Math.round(SV.w/SV.b*100):0)+'%</b></div>'
+   +'<div class="stat"><span>Рекорд урона</span><b>'+SV.bd+'</b></div>'
+   +'<div class="stat"><span>Кредиты</span><b>'+SV.cr+'</b></div>';
+ }
+ else if(name==='sklad'||name==='magazin'||name==='issl'||name==='kazarma'){
+  $('stats').innerHTML='<h3>'+name+'</h3><div class="stat"><span>Раздел в разработке</span><b>—</b></div>';
+ }
+ else{
+  $('stats').innerHTML=buildStatsHTML(TK[SV.sel]);
+ }
+}
+
+function buildStatsHTML(d){
+ return '<h3>Характеристики</h3>'
+ +'<div class="stat"><span>Прочность</span><div class="minibar"><i style="width:'+Math.min(100,d.hp/1000*100)+'%"></i></div><b>'+d.hp+'</b></div>'
+ +'<div class="stat"><span>Скорость</span><div class="minibar"><i style="width:'+Math.min(100,d.sp/20*100)+'%"></i></div><b>'+d.sp+' км/ч</b></div>'
+ +'<div class="stat"><span>Бронирование</span><b>'+d.ar.join('/')+'</b></div>'
+ +'<div class="stat"><span>Урон орудия</span><b>'+d.dm+'</b></div>'
+ +'<div class="stat"><span>Пробитие</span><b>'+d.pn+'</b></div>'
+ +'<div class="stat"><span>Перезарядка</span><b>'+d.rl+' с</b></div>'
+ +'<div class="stat"><span>Скорость поворота</span><b>'+d.ts.toFixed(1)+' °/с</b></div>'
+ +'<div class="stat"><span>Обзор</span><b>'+d.rg*2+' м</b></div>';
+}
+
+function renderCrew(){
+ $('crew').innerHTML=CREW.map((c,i)=>{
+  const pct=SV.crew[i];
+  return '<div class="crewRow"><span class="pct">'+pct+'%</span>'
+   +'<div class="portrait" style="background:'+c.img+'"></div>'
+   +'<div><b>'+c.n+'</b><br><small>'+c.r+'</small></div></div>';
+ }).join('');
+}
+
+function renderCarousel(){
+ const list=$('carousel');
+ let html='';
+ TK.forEach((d,i)=>{
+  const own=SV.own[i];
+  html+='<div class="tankCard'+(SV.sel===i?' on':'')+(own?'':' locked')+'" onclick="pick('+i+')">'
+   +'<span class="tier">'+d.tier+'</span>'
+   +'<span class="flag">'+FLAG[d.nation]+'</span>'
+   +'<div class="thumb"></div>'
+   +'<div class="cname">'+d.sn+'</div>'
+   +'<span class="badge">'+(own?(SV.sel===i?'✔':'В строю'):(d.pr||'—')+' кр.')+'</span>'
+   +'</div>';
+ });
+ list.innerHTML=html;
+}
+
+function updateHangarHeader(){
+ const d=TK[SV.sel];
+ $('selName').textContent=d.sn;
+ $('selClass').textContent=d.cls;
+ $('credits').textContent=SV.cr;
+ $('goldAmt').textContent=SV.gold||0;
+ $('go').disabled=!SV.own[SV.sel];
+ $('go').textContent=SV.own[SV.sel]?'В БОЙ!':'КУПИТЬ';
+}
+
+function garage(){
+ mode='menu';cam.fov=60;cam.updateProjectionMatrix();
+ newBattle();T.forEach(t=>t.g.visible=false);sc.children.forEach(c=>{if(c.type==='Mesh'&&c!==gm&&c!==ring)c.visible=true});
+ $('res').style.display='none';$('ui').style.display='none';
+ $('hangar').classList.add('show');
+ updateHangarHeader();renderCrew();renderCarousel();showTab('hangar');
+ // позиция танка для ангара
+ P.x=0;P.z=0;P.h=0;P.tY=0;P.g.visible=true;P.g.position.set(0,0,0);
+ // камера ангара
+ cam.position.set(0,3.5,12);cam.lookAt(0,1.5,0);
+ sun.position.set(6,12,8);sun.target.position.set(0,0,0);
+}
+
+function pick(i){
+ if(!SV.own[i]){
+  if(SV.cr<TK[i].pr)return;
+  SV.cr-=TK[i].pr;SV.own[i]=1;
+ }
+ SV.sel=i;sv();
+ // спрятать прежний танк и показать новый
+ T.forEach(t=>{if(t.pl)sc.remove(t.g)});
+ P=mkTank(SV.sel,0,0,0,1);
+ T=[P];
+ P.g.position.set(0,0,0);
+ updateHangarHeader();renderCarousel();showTab('hangar');
+}
+
+/* =========================================================
+   ЗАПУСК / ВВОД
+   ========================================================= */
+$('go').onclick=()=>{
+ if(!SV.own[SV.sel])return;
+ mode='battle';$('ui').style.display='block';
+ $('hangar').classList.remove('show');
+ newBattle();
+ if(!touch&&cv.requestPointerLock)try{cv.requestPointerLock()}catch(e){}
+};
+
+/* вкладки */
+document.querySelectorAll('#hangar nav a').forEach(a=>{
+ a.onclick=()=>showTab(a.dataset.tab);
+});
+
+/* ввод */
+const mp={ц:'w',ф:'a',ы:'s',в:'d',arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();k=mp[k]||k;K[k]=1;
+ if(mode!=='battle')return;
+ if(k>='1'&&k<='3')P.sh=+k-1;
+ if(k==='r'||k==='к')rep();
+ if(k==='x'||k==='ч')lock();
+ if(k==='shift')SC=!SC});
+addEventListener('keyup',e=>{let k=e.key.toLowerCase();K[mp[k]||k]=0});
+let lt=0;
+cv.addEventListener('mousedown',e=>{if(mode!=='battle'||Date.now()-lt<800)return;
+ if(e.button===2){SC=!SC;return}
+ if(document.pointerLockElement!==cv&&cv.requestPointerLock)cv.requestPointerLock();FR=1});
+addEventListener('mouseup',()=>{if(Date.now()-lt>800)FR=0});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('mousemove',e=>{if(document.pointerLockElement===cv&&mode==='battle'){
+ const f=SC?.35:1;AY-=e.movementX*.0022*f;AP=cl(AP-e.movementY*.0022*f,-.35,.5);LK=null}});
+let jt=null,jo,at=null,ao;
+cv.addEventListener('touchstart',e=>{lt=Date.now();
+ for(const t of e.changedTouches){
+  if(t.clientX<innerWidth/2&&jt===null){jt=t.identifier;jo={x:t.clientX,y:t.clientY};J={dx:0,dy:0}}
+  else if(at===null){at=t.identifier;ao={x:t.clientX,y:t.clientY}}
+ }},{passive:true});
+cv.addEventListener('touchmove',e=>{
+ for(const t of e.changedTouches){
+  if(t.identifier===jt)J={dx:cl((t.clientX-jo.x)/45,-1,1),dy:cl((t.clientY-jo.y)/45,-1,1)};
+  else if(t.identifier===at&&mode==='battle'){
+   const f=SC?.35:1;AY-=(t.clientX-ao.x)*.006*f;AP=cl(AP-(t.clientY-ao.y)*.006*f,-.35,.5);
+   ao={x:t.clientX,y:t.clientY};LK=null}
+ }},{passive:true});
+const te=e=>{lt=Date.now();
+ for(const t of e.changedTouches){
+  if(t.identifier===jt){jt=null;J=null}
+  if(t.identifier===at)at=null}};
+cv.addEventListener('touchend',te);cv.addEventListener('touchcancel',te);
+
+function bt(id,dn,up){const e=$(id);e.addEventListener('pointerdown',v=>{v.preventDefault();dn()});
+ if(up)['pointerup','pointerleave','pointercancel'].forEach(n=>e.addEventListener(n,up))}
+bt('fire',()=>FR=1,()=>FR=0);
+bt('scb',()=>SC=!SC);
+bt('swb',()=>P.sh=(P.sh+1)%3);
+bt('rpb',rep);
+bt('lkb',lock);
+
+$('carPrev').onclick=()=>{carOffset=Math.max(0,carOffset-1);renderCarousel()};
+$('carNext').onclick=()=>{carOffset=Math.min(TK.length-1,carOffset+1);renderCarousel()};
+
+/* =========================================================
+   ЦИКЛ
+   ========================================================= */
+let last=performance.now();
+function loop(n){requestAnimationFrame(loop);
+ const dt=Math.min(.05,(n-last)/1000);last=n;
+ try{
+  if(mode==='battle')step(dt);
+  else{
+   // вращаем танк в ангаре
+   if(P&&P.g){P.g.rotation.y+=dt*.25;}
+   const a=n/9000;
+   if(mode==='menu'){
+    // лёгкое покачивание камеры ангара
+    cam.position.x=Math.sin(a)*.8;
+    cam.position.y=3.5+Math.sin(a*1.3)*.15;
+    cam.position.z=12;
+    cam.lookAt(0,1.4,0);
+   }
+  }
+ }catch(e){console.error(e)}
+ rd.render(sc,cam)}
+garage();requestAnimationFrame(loop);
+</script>
+</body></html>
